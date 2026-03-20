@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To Do List</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50;
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-color: #333;
+        }
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            max-width: 850px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        h1, h2 { text-align: center; color: var(--text-color); }
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+        .card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            flex: 1 1 350px;
+        }
+        /* Task Section */
+        .task-list { list-style: none; padding: 0; }
+        .task-list li {
+            display: flex;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .task-list li:last-child { border-bottom: none; }
+        input[type="checkbox"] {
+            margin-right: 10px;
+            width: 20px;
+            height: 20px;
+            cursor: pointer;
+        }
+        .completed-text { text-decoration: line-through; color: #888; }
+        .add-task-form { display: flex; margin-top: 15px; gap: 10px; }
+        input[type="text"] {
+            flex: 1;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            padding: 8px 15px;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .add-btn { background-color: var(--primary-color); }
+        .add-btn:hover { background-color: #45a049; }
+        .edit-btn { background-color: #2196F3; padding: 4px 8px; font-size: 0.8em; margin-left: auto; }
+        .edit-btn:hover { background-color: #0b7dda; }
+        .delete-btn { background-color: #f44336; padding: 4px 8px; font-size: 0.8em; margin-left: 5px; }
+        .delete-btn:hover { background-color: #da190b; }
+
+        /* Calendar Section */
+        .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 5px;
+            text-align: center;
+        }
+        .day-name { font-weight: bold; font-size: 0.9em; color: #666; padding-bottom: 5px; }
+        .calendar-day {
+            padding: 8px 4px;
+            background: #f9f9f9;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 50px;
+        }
+        .calendar-day:hover { border-color: #ccc; }
+        .selected-day { border-color: var(--primary-color) !important; background-color: #e8f5e9; }
+        
+        /* Dots & Legend */
+        .dots-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 3px;
+            margin-top: 6px;
+            width: 100%;
+        }
+        .task-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+        }
+        .legend-container {
+            margin-top: 20px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 0.9em;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            background: #f4f7f6;
+            padding: 4px 8px;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>To Do List</h1>
+
+    <div class="container">
+        <div class="card">
+            <h2><span id="selected-date-display"></span></h2>
+            <p style="font-size: 0.85em; color: #666; margin-top: -10px; text-align: center;">日付をクリックして編集</p>
+            <ul class="task-list" id="daily-task-list">
+                </ul>
+            
+            <div class="add-task-form">
+                <input type="text" id="new-task-input" placeholder="新しいタスクを追加...">
+                <button class="add-btn" onclick="addTask()">追加</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="calendar-header">
+                <button onclick="changeMonth(-1)" style="background: #ccc; color: #333;">◀</button>
+                <h2 id="calendar-month-display" style="margin: 0;"></h2>
+                <button onclick="changeMonth(1)" style="background: #ccc; color: #333;">▶</button>
+            </div>
+            <div class="calendar-grid" id="calendar-grid">
+                </div>
+            
+            <div class="legend-container" id="legend-container">
+                </div>
+        </div>
+    </div>
+
+    <script>
+        // === データの初期化と読み込み ===
+        let tasks = JSON.parse(localStorage.getItem('myTasks')) || ['読書', '運動', 'コーディング', '英語学習', '瞑想'];
+        let history = JSON.parse(localStorage.getItem('myTaskHistory')) || {};
+        
+        let currentDate = new Date(); // カレンダーの表示月用
+        const todayString = getLocalIsoDate(new Date()); // 今日の日付文字列
+        let selectedDateString = todayString; // 現在選択されている日付（初期値は今日）
+
+        // カラーパレット (タスク名から安定した色を生成するために使用)
+        const colorPalette = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#FFA07A', '#98D8C8', '#F06292', '#AED581', '#7986CB', '#4DB6AC', '#FFD54F', '#BA68C8', '#FF8A65'];
+
+        // === ユーティリティ関数 ===
+        function getLocalIsoDate(date) {
+            const tzoffset = date.getTimezoneOffset() * 60000;
+            return (new Date(date - tzoffset)).toISOString().split('T')[0];
+        }
+
+        function getTaskColor(taskName) {
+            let hash = 0;
+            for (let i = 0; i < taskName.length; i++) {
+                hash = taskName.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return colorPalette[Math.abs(hash) % colorPalette.length];
+        }
+
+        function saveData() {
+            localStorage.setItem('myTasks', JSON.stringify(tasks));
+            localStorage.setItem('myTaskHistory', JSON.stringify(history));
+        }
+
+        // === タスク管理機能 ===
+        function renderTasks() {
+            document.getElementById('selected-date-display').innerText = selectedDateString;
+            const list = document.getElementById('daily-task-list');
+            list.innerHTML = '';
+
+            const selectedCompleted = history[selectedDateString] || [];
+
+            tasks.forEach((task, index) => {
+                const li = document.createElement('li');
+                const isChecked = selectedCompleted.includes(task);
+                const color = getTaskColor(task);
+                
+                li.innerHTML = `
+                    <input type="checkbox" id="task-${index}" ${isChecked ? 'checked' : ''} onchange="toggleTask('${task}', this.checked)">
+                    <span class="task-dot" style="background-color: ${color}; margin-right: 8px;"></span>
+                    <label for="task-${index}" class="${isChecked ? 'completed-text' : ''}" style="flex:1;">${task}</label>
+                    <button class="edit-btn" onclick="editTask('${task}')">編集</button>
+                    <button class="delete-btn" onclick="deleteTask('${task}')">削除</button>
+                `;
+                list.appendChild(li);
+            });
+            
+            renderCalendar(); 
+            renderLegend();   
+        }
+
+        function toggleTask(taskName, isCompleted) {
+            if (!history[selectedDateString]) history[selectedDateString] = [];
+            
+            if (isCompleted) {
+                if (!history[selectedDateString].includes(taskName)) history[selectedDateString].push(taskName);
+            } else {
+                history[selectedDateString] = history[selectedDateString].filter(t => t !== taskName);
+            }
+            
+            if (history[selectedDateString].length === 0) delete history[selectedDateString];
+            
+            saveData();
+            renderTasks();
+        }
+
+        function addTask() {
+            const input = document.getElementById('new-task-input');
+            const newTask = input.value.trim();
+            if (newTask && !tasks.includes(newTask)) {
+                tasks.push(newTask);
+                input.value = '';
+                saveData();
+                renderTasks();
+            } else if (tasks.includes(newTask)) {
+                alert("そのタスクはすでに存在します。");
+            }
+        }
+
+        function editTask(oldTaskName) {
+            const newTaskName = prompt("タスク名を編集してください:", oldTaskName);
+            
+            if (newTaskName !== null) {
+                const trimmedName = newTaskName.trim();
+                
+                if (trimmedName === "") {
+                    alert("タスク名を入力してください。");
+                    return;
+                }
+                
+                if (trimmedName === oldTaskName) {
+                    return; // 変更なし
+                }
+
+                if (tasks.includes(trimmedName)) {
+                    alert("そのタスク名はすでに存在します。");
+                    return;
+                }
+
+                // tasks配列の更新
+                const taskIndex = tasks.indexOf(oldTaskName);
+                if (taskIndex !== -1) {
+                    tasks[taskIndex] = trimmedName;
+                }
+
+                // historyデータの更新（過去の履歴も新しい名前に書き換える）
+                for (const date in history) {
+                    const historyIndex = history[date].indexOf(oldTaskName);
+                    if (historyIndex !== -1) {
+                        history[date][historyIndex] = trimmedName;
+                    }
+                }
+
+                saveData();
+                renderTasks();
+            }
+        }
+
+        function deleteTask(taskName) {
+            if(confirm(`「${taskName}」をタスクリストから削除しますか？\n(過去の完了履歴からは消えません)`)) {
+                tasks = tasks.filter(t => t !== taskName);
+                saveData();
+                renderTasks();
+            }
+        }
+
+        // === カレンダー＆凡例機能 ===
+        function selectDate(dateString) {
+            selectedDateString = dateString;
+            renderTasks();
+        }
+
+        function renderCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            
+            document.getElementById('calendar-month-display').innerText = `${year}年 ${month + 1}月`;
+            
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+
+            const dayNames = ['日', '月', '火', '水', '木', '金', '土'];
+            dayNames.forEach(day => {
+                const div = document.createElement('div');
+                div.className = 'day-name';
+                div.innerText = day;
+                grid.appendChild(div);
+            });
+
+            for (let i = 0; i < firstDay; i++) {
+                grid.appendChild(document.createElement('div'));
+            }
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                const cellDate = new Date(year, month, i);
+                const dateString = getLocalIsoDate(cellDate);
+                
+                const cell = document.createElement('div');
+                cell.className = 'calendar-day';
+                if (dateString === selectedDateString) cell.classList.add('selected-day');
+                
+                const dateNum = document.createElement('span');
+                dateNum.innerText = i;
+                if(dateString === todayString) dateNum.style.fontWeight = "bold";
+                cell.appendChild(dateNum);
+
+                const dotsContainer = document.createElement('div');
+                dotsContainer.className = 'dots-container';
+
+                const completedTasks = history[dateString] || [];
+                completedTasks.forEach(taskName => {
+                    if(tasks.includes(taskName)) {
+                        const dot = document.createElement('span');
+                        dot.className = 'task-dot';
+                        dot.style.backgroundColor = getTaskColor(taskName);
+                        dotsContainer.appendChild(dot);
+                    }
+                });
+
+                cell.appendChild(dotsContainer);
+                cell.onclick = () => selectDate(dateString);
+                grid.appendChild(cell);
+            }
+        }
+
+        function changeMonth(delta) {
+            currentDate.setMonth(currentDate.getMonth() + delta);
+            renderCalendar();
+        }
+
+        function renderLegend() {
+            const legendContainer = document.getElementById('legend-container');
+            legendContainer.innerHTML = '<div style="width: 100%; font-weight: bold; margin-bottom: 5px;">凡例</div>';
+            
+            tasks.forEach(task => {
+                const item = document.createElement('div');
+                item.className = 'legend-item';
+                item.innerHTML = `<span class="task-dot" style="background-color: ${getTaskColor(task)};"></span>${task}`;
+                legendContainer.appendChild(item);
+            });
+        }
+
+        // === 初期化実行 ===
+        renderTasks();
+
+    </script>
+</body>
+</html>
